@@ -151,11 +151,12 @@
   /* Форма */
   form .f { margin:0 0 14px; }
   .phone { display:grid; grid-template-columns:110px 1fr; gap:10px; }
-  .fhint { display:block; margin-top:8px; font-family:var(--serif); font-size:14px; line-height:1.5; color:var(--muted); }
+  .fhint { display:block; margin-top:8px; font-family:var(--serif); font-size:14px; line-height:1.5; color:var(--muted); text-transform:none; letter-spacing:0; }
   .chk { display:flex; gap:12px; align-items:center; margin:12px 0; }
   .chk input { width:20px; height:20px; flex:none; accent-color:var(--ink); }
   .btn { display:block; width:100%; margin-top:22px; padding:19px 18px; background:var(--ink); color:var(--panel); border:0; border-radius:0; font-family:var(--sans); font-size:11px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer; transition:background-color .2s var(--ease); }
   .btn:hover { background:#4A4A4A; }
+  .btn:disabled, .btn:disabled:hover { background:var(--line); color:var(--muted); cursor:not-allowed; }
   input[aria-invalid="true"] { border-color:var(--ink) !important; box-shadow:inset 0 0 0 1px var(--ink); }
   .formmsg { min-height:1.6em; margin:12px 0 0; }
   #gate { padding-bottom:56px; }
@@ -333,7 +334,8 @@
       <label class="f">Ник в Telegram, если пользуетесь<input id="fTg" type="text" placeholder="@nick" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="33"><span class="fhint">Нет Telegram? Оставьте поле пустым, и расчёт скачается на этой странице.</span></label>
       <label class="chk"><input id="fConsent" type="checkbox"><span>Даю <a href="https://elizavetanmit.github.io/nika-kalkulyator/consent.html" target="_blank">согласие на обработку персональных данных</a>. <a href="https://elizavetanmit.github.io/nika-kalkulyator/policy.html" target="_blank">Политика обработки данных</a></span></label>
       <label class="chk"><input id="fNews" type="checkbox"><span>Хочу получать самые интересные новости Ники, без спама</span></label>
-      <button class="btn" type="submit" id="leadBtn">Получить расчёт</button>
+      <button class="btn" type="submit" id="leadBtn" disabled aria-describedby="btnHint">Получить расчёт</button>
+      <p class="fhint" id="btnHint">Отметьте согласие на обработку персональных данных, и кнопка станет активной.</p>
       <p class="formmsg" id="formmsg" role="alert"></p>
     </form>
     <div id="done" class="hidden" role="status"></div>
@@ -691,9 +693,18 @@
     var names = { tg: "Telegram-канал", ig: "Instagram: ManyChat", "ig-stories": "Instagram: сториз", "ig-bio": "Instagram: шапка профиля", yt: "YouTube", site: "Сайт Ники" };
     return names[s] || s || "прямая ссылка";
   }
+  // Кнопка активна, только когда отмечено согласие на обработку данных и заявка сейчас не отправляется
+  var sending = false;
+  function syncBtn() {
+    var ok = $("fConsent").checked;
+    $("leadBtn").disabled = !ok || sending;
+    $("btnHint").classList.toggle("hidden", ok);
+  }
+  $("fConsent").addEventListener("change", syncBtn);
+  syncBtn();
   function resetLead() {
     $("leadForm").classList.remove("hidden"); $("done").classList.add("hidden"); $("done").innerHTML = "";
-    $("formmsg").textContent = ""; $("leadBtn").disabled = false;
+    $("formmsg").textContent = ""; sending = false; syncBtn();
   }
   function download(url) { var a = document.createElement("a"); a.href = url; a.download = PDF_NAME; document.body.appendChild(a); a.click(); a.remove(); }
   // С ником открываем бота в Telegram, без ника скачиваем PDF прямо на странице
@@ -723,8 +734,8 @@
       : !$("fConsent").checked ? [$("fConsent"), "Без согласия на обработку данных заявку отправить не получится."] : null;
     document.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
     if (bad) { msg.textContent = bad[1]; bad[0].setAttribute("aria-invalid", "true"); bad[0].focus(); return; }
-    var btn = $("leadBtn"), D = summary();
-    btn.disabled = true; msg.textContent = "Готовлю расчёт…";
+    var D = summary();
+    sending = true; syncBtn(); msg.textContent = "Готовлю расчёт…";
     makePdf(D).catch(function () { return null; }).then(function (pdf) {
       msg.textContent = nick ? "Отправляю и открываю Telegram…" : "Отправляю…";
       return fetch(BOT.api, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({
@@ -733,7 +744,7 @@
         .then(function (r) { if (!r.ok) { var er = new Error(r.status); er.status = r.status; throw er; } return r.json(); })
         .then(function (d) { pdfUrl = pdf ? pdf.url : ""; msg.textContent = ""; showDone(d.code, !!nick); });
     }).catch(function (err) {
-      btn.disabled = false;
+      sending = false; syncBtn();
       msg.innerHTML = err && err.status === 400
         ? "Не получилось отправить. Проверьте номер телефона и ник в Telegram: возможно, в них опечатка. Если Telegram у вас нет, оставьте поле ника пустым."
         : 'Не получилось отправить. Попробуйте ещё раз или напишите Нике в Telegram: <a href="https://t.me/NikaCage">@NikaCage</a>.';
