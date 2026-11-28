@@ -152,6 +152,7 @@
   /* Форма */
   form .f { margin:0 0 14px; }
   .phone { display:grid; grid-template-columns:110px 1fr; gap:10px; }
+  .fhint { display:block; margin-top:8px; font-family:var(--serif); font-size:14px; line-height:1.5; color:var(--muted); }
   .chk { display:flex; gap:12px; align-items:center; margin:12px 0; }
   .chk input { width:20px; height:20px; flex:none; accent-color:var(--ink); }
   .btn { display:block; width:100%; margin-top:22px; padding:19px 18px; background:var(--ink); color:var(--panel); border:0; border-radius:0; font-family:var(--sans); font-size:11px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer; transition:background-color .2s var(--ease); }
@@ -321,18 +322,19 @@
 
 <section class="band" id="gate">
   <div class="wrap">
-    <h2 class="stephead"><span class="n">4</span>Получить расчёт в Telegram</h2>
-    <p>Оставьте контакты, и мы пришлём этот расчёт в Telegram: все выбранные услуги и что в них входит. Так вы обсудите его дома и покажете семье.</p>
+    <h2 class="stephead"><span class="n">4</span>Получить расчёт</h2>
+    <p>Оставьте контакты, и вы получите этот расчёт PDF-файлом: все выбранные услуги и что в них входит. Так вы обсудите его дома и покажете семье. Если вы пользуетесь Telegram, расчёт придёт туда. Если нет, он скачается прямо здесь, на странице.</p>
     <form id="leadForm" novalidate>
       <label class="f">Как к вам обращаться?<input id="fName" type="text" autocomplete="given-name" maxlength="100"></label>
       <div class="phone">
         <label class="f">Код<select id="fCc"><option>+7</option><option>+375</option><option>+380</option><option>+374</option><option>+995</option><option>+994</option><option>+998</option><option>+996</option></select></label>
         <label class="f">Номер телефона<input id="fPhone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="900 123 45 67" maxlength="20"></label>
       </div>
-      <label class="f">Ник в Telegram<input id="fTg" type="text" placeholder="@nick" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="33"></label>
+      <label class="f">Почта, по желанию<input id="fEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="name@mail.ru"></label>
+      <label class="f">Ник в Telegram, если пользуетесь<input id="fTg" type="text" placeholder="@nick" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="33"><span class="fhint">Нет Telegram? Оставьте поле пустым, и расчёт скачается на этой странице.</span></label>
       <label class="chk"><input id="fConsent" type="checkbox"><span>Даю <a href="https://elizavetanmit.github.io/nika-kalkulyator/consent.html" target="_blank">согласие на обработку персональных данных</a>. <a href="https://elizavetanmit.github.io/nika-kalkulyator/policy.html" target="_blank">Политика обработки данных</a></span></label>
       <label class="chk"><input id="fNews" type="checkbox"><span>Хочу получать самые интересные новости Ники, без спама</span></label>
-      <button class="btn" type="submit" id="leadBtn">Получить расчёт в Telegram</button>
+      <button class="btn" type="submit" id="leadBtn">Получить расчёт</button>
       <p class="formmsg" id="formmsg" role="alert"></p>
     </form>
     <div id="done" class="hidden" role="status"></div>
@@ -694,36 +696,48 @@
     $("leadForm").classList.remove("hidden"); $("done").classList.add("hidden"); $("done").innerHTML = "";
     $("formmsg").textContent = ""; $("leadBtn").disabled = false;
   }
-  function showDone(code) {
+  function download(url) { var a = document.createElement("a"); a.href = url; a.download = PDF_NAME; document.body.appendChild(a); a.click(); a.remove(); }
+  // С ником открываем бота в Telegram, без ника скачиваем PDF прямо на странице
+  function showDone(code, withTg) {
     var tgUrl = "https://t.me/" + BOT.user + "?start=" + encodeURIComponent(code);
+    var link = pdfUrl ? '<a href="' + pdfUrl + '" download="' + PDF_NAME + '">Скачать PDF</a>' : "";
     $("leadForm").classList.add("hidden");
-    $("done").innerHTML = '<p><b>Заявка принята.</b> Telegram откроется сам. Если нет, <a href="' + tgUrl + '">откройте его здесь</a>.</p>' +
-      (pdfUrl ? '<p class="note">Нет Telegram? <a href="' + pdfUrl + '" download="' + PDF_NAME + '">Скачать PDF</a></p>' : "");
+    if (withTg) {
+      $("done").innerHTML = '<p><b>Заявка принята.</b> Telegram откроется сам. Если нет, <a href="' + tgUrl + '">откройте его здесь</a>.</p>' +
+        (link ? '<p class="note">Не открывается Telegram? ' + link + '</p>' : "");
+    } else {
+      $("done").innerHTML = '<p><b>Заявка принята.</b> ' + (link ? 'Расчёт скачивается. Если файл не появился, нажмите «' + link + '».' : 'Но файл с расчётом подготовить не получилось. Измените любой параметр расчёта и отправьте форму ещё раз.') + '</p>';
+    }
     $("done").classList.remove("hidden");
-    location.href = tgUrl;
+    if (withTg) location.href = tgUrl;
+    else if (pdfUrl) download(pdfUrl);
   }
   $("leadForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var msg = $("formmsg"), name = $("fName").value.trim(), digits = $("fPhone").value.replace(/[^\d ]/g, "").replace(/\s+/g, " ").trim(), nick = $("fTg").value.trim().replace(/^@+/, "");
+    var email = $("fEmail").value.trim();
     var bad = !CUR.ok ? [$("area"), "Укажите площадь квартиры от 20 до 500 м²."]
       : !name ? [$("fName"), "Напишите, как к вам обращаться."]
-      : digits.replace(/ /g, "").length < 7 ? [$("fPhone"), "Проверьте номер телефона."]
-      : !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(nick) ? [$("fTg"), "Ник в Telegram пишется латиницей, например @nika_design."]
+      : digits.replace(/ /g, "").length < 7 || digits.replace(/ /g, "").length > 15 ? [$("fPhone"), "Проверьте номер телефона."]
+      : email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? [$("fEmail"), "Проверьте адрес почты, например name@mail.ru."]
+      : nick && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(nick) ? [$("fTg"), "Ник в Telegram пишется латиницей, например @nika_design. Если Telegram у вас нет, оставьте поле пустым."]
       : !$("fConsent").checked ? [$("fConsent"), "Без согласия на обработку данных заявку отправить не получится."] : null;
     document.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
     if (bad) { msg.textContent = bad[1]; bad[0].setAttribute("aria-invalid", "true"); bad[0].focus(); return; }
     var btn = $("leadBtn"), D = summary();
     btn.disabled = true; msg.textContent = "Готовлю расчёт…";
     makePdf(D).catch(function () { return null; }).then(function (pdf) {
-      msg.textContent = "Отправляю и открываю Telegram…";
+      msg.textContent = nick ? "Отправляю и открываю Telegram…" : "Отправляю…";
       return fetch(BOT.api, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({
-        kind: "project", name: name, phone: $("fCc").value + " " + digits, tg: "@" + nick, consent: true, news: $("fNews").checked,
+        kind: "project", name: name, phone: $("fCc").value + " " + digits, email: email, tg: nick ? "@" + nick : "", consent: true, news: $("fNews").checked,
         calc: calcText(D), source: source(), pdf: pdf ? pdf.base64 : null }) })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (d) { pdfUrl = pdf ? pdf.url : ""; msg.textContent = ""; showDone(d.code); });
-    }).catch(function () {
+        .then(function (r) { if (!r.ok) { var er = new Error(r.status); er.status = r.status; throw er; } return r.json(); })
+        .then(function (d) { pdfUrl = pdf ? pdf.url : ""; msg.textContent = ""; showDone(d.code, !!nick); });
+    }).catch(function (err) {
       btn.disabled = false;
-      msg.innerHTML = 'Не получилось отправить. Попробуйте ещё раз или напишите Нике в Telegram: <a href="https://t.me/NikaCage">@NikaCage</a>.';
+      msg.innerHTML = err && err.status === 400
+        ? "Не получилось отправить. Проверьте номер телефона и ник в Telegram: возможно, в них опечатка. Если Telegram у вас нет, оставьте поле ника пустым."
+        : 'Не получилось отправить. Попробуйте ещё раз или напишите Нике в Telegram: <a href="https://t.me/NikaCage">@NikaCage</a>.';
     });
   });
 
